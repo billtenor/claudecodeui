@@ -132,7 +132,7 @@ const PROVIDER_CAPABILITIES: Record<LLMProvider, ProviderCapabilities> = {
   },
   traex: {
     provider: 'traex',
-    permissionModes: ['default', 'acceptEdits', 'bypassPermissions'],
+    permissionModes: ['default', 'auto', 'acceptEdits', 'bypassPermissions'],
     defaultPermissionMode: 'default',
     supportsImages: true,
     supportsFiles: true,

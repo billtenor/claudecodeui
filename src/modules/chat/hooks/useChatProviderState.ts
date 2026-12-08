@@ -72,7 +72,7 @@ const FALLBACK_PERMISSION_MODES: Record<LLMProvider, PermissionMode[]> = {
   cursor: ['default', 'acceptEdits', 'bypassPermissions', 'plan'],
   codex: ['default', 'acceptEdits', 'bypassPermissions'],
   opencode: ['default', 'acceptEdits', 'bypassPermissions', 'plan'],
-  traex: ['default', 'acceptEdits', 'bypassPermissions'],
+  traex: ['default', 'auto', 'acceptEdits', 'bypassPermissions'],
 };
 
 type ProviderCapabilities = {

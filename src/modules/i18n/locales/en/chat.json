@@ -139,6 +139,14 @@
   "usageLimit": {
     "resetAt": "Claude usage limit reached. Your limit will reset at **{{time}} {{timezone}}** - {{date}}"
   },
+  "traex": {
+    "autoApproval": "Auto Approval",
+    "permissionDescriptions": {
+      "default": "Commands run in the workspace sandbox. Approval requests cannot be answered from this chat.",
+      "auto": "Keeps the workspace sandbox enabled. The traeX reviewer approves or denies eligible requests.",
+      "acceptEdits": "Runs commands allowed by the workspace sandbox. Operations that require approval are denied."
+    }
+  },
   "codex": {
     "permissionMode": "Permission Mode",
     "modes": {

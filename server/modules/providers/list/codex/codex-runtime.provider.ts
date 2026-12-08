@@ -230,7 +230,7 @@ function transformCodexEvent(event: AnyRecord): AnyRecord {
 
 /**
  * Map permission mode to Codex SDK options
- * @param {string} permissionMode - 'default', 'acceptEdits', or 'bypassPermissions'
+ * @param {string} permissionMode - 'default', 'auto', 'acceptEdits', or 'bypassPermissions'
  * @returns {object} - { sandboxMode, approvalPolicy }
  */
 function mapPermissionModeToCodexOptions(permissionMode: string): Pick<ThreadOptions, 'sandboxMode' | 'approvalPolicy'> {
@@ -268,7 +268,7 @@ async function queryCodex(
   ws: ProviderRuntimeWriter,
   context: ProviderRuntimeContext,
   provider: CodexCompatibleProvider,
-  createClient: () => Codex,
+  createClient: (permissionMode: string) => Codex,
 ) {
   const {
     sessionId,
@@ -328,7 +328,7 @@ async function queryCodex(
   const activeKey = (id: string) => provider === 'codex' ? id : `${provider}:${id}`;
 
   try {
-    codex = createClient();
+    codex = createClient(permissionMode);
 
     const threadOptions: ThreadOptions = {
       workingDirectory,
@@ -589,7 +589,7 @@ async function askCodexSideQuestion(
 }
 
 /** Both provider adapters share SDK turns and cancellation, with independent active IDs. */
-export function createCodexCompatibleRuntime(provider: CodexCompatibleProvider, createClient: () => Codex) {
+export function createCodexCompatibleRuntime(provider: CodexCompatibleProvider, createClient: (permissionMode: string) => Codex) {
   return {
     run: (command: string, options: AnyRecord, writer: ProviderRuntimeWriter, context: ProviderRuntimeContext) =>
       queryCodex(command, options, writer, context, provider, createClient),

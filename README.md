@@ -105,7 +105,9 @@ and discovers its sessions under `~/.trae/cli/sessions`. Set
 
 Verified with traeX 0.220.0. Chat, resume, cancel, history, turn forks and
 message edits use the Codex-compatible protocol. The Account tab shows the
-host CLI's sign-in status. MCP servers are managed at user scope.
+host CLI's sign-in status. MCP servers are managed at user scope. **Auto
+Approval** keeps the workspace sandbox enabled and routes eligible approval
+requests to the traeX reviewer.
 
 #### Docker Sandboxes (Experimental)
 

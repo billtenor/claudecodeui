@@ -19,7 +19,12 @@ const launchTraex = () => ({ command: traexCommand(), args: [], env: process.env
 
 /** Registered as traex while sharing the Codex CLI's wire protocols and rollout format. */
 export class TraexProvider extends AbstractProvider {
-  readonly runtime = createCodexCompatibleRuntime('traex', () => new Codex({ codexPathOverride: traexCommand() }));
+  readonly runtime = createCodexCompatibleRuntime('traex', (permissionMode) => new Codex({
+    codexPathOverride: traexCommand(),
+    // The shared SDK runtime already requests approval inside the workspace
+    // sandbox. In Auto Approval, route those requests to traeX's reviewer.
+    config: { approvals_reviewer: permissionMode === 'auto' ? 'auto_review' : 'user' },
+  }));
   readonly models = new TraexModelsProvider();
   readonly sessions = new CodexSessionsProvider('traex', launchTraex);
   readonly fork = new CodexForkProvider(launchTraex);
