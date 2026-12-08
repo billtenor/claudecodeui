@@ -97,6 +97,7 @@ const agentRoutes = createAgentModule({
     queryCursor,
     queryCodex,
     queryOpenCode,
+    queryTraex: providerRuntimeService.getRunner('traex'),
 });
 
 // Single WebSocket server that handles chat, shell, and plugin proxy paths.

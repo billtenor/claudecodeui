@@ -55,6 +55,8 @@ const getProviderCommand = ({
     return IS_PLATFORM ? 'codex login --device-auth' : 'codex login';
   }
 
+  if (provider === 'traex') return 'traex login';
+
   if (provider === 'opencode') {
     return 'opencode auth login';
   }
@@ -67,6 +69,7 @@ const getProviderTitle = (provider: LLMProvider) => {
   if (provider === 'cursor') return 'Cursor CLI Login';
   if (provider === 'codex') return 'Codex CLI Login';
   if (provider === 'opencode') return 'OpenCode CLI Login';
+  if (provider === 'traex') return 'traeX CLI Login';
   return 'Claude CLI Login';
 };
 

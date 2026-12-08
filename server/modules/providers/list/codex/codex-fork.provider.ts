@@ -16,6 +16,8 @@ import type { IProviderFork } from '@/shared/interfaces.js';
  * one thing — and the coarser one is the more useful of the two anyway.
  */
 export class CodexForkProvider implements IProviderFork {
+  constructor(private readonly resolveCommand?: typeof codexAppServer.resolveCommand) {}
+
   async forkSession(input: {
     providerSessionId: string;
     jsonlPath: string;
@@ -30,7 +32,7 @@ export class CodexForkProvider implements IProviderFork {
       threadId: input.providerSessionId,
       lastTurnId: input.upToAnchorId,
       cwd: input.projectPath,
-    });
+    }, this.resolveCommand);
 
     // The path is the one the server reported and already confirmed on disk,
     // not one derived from the source: a fork lands in today's date directory

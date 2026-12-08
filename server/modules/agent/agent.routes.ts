@@ -8,7 +8,7 @@ import type { ProviderRunFunction } from '@/shared/types.js';
 import { normalizeProjectPath } from '../../shared/utils.js';
 
 /** The providers an Agent API run can start: the ones with a runtime and a model catalog. */
-const AGENT_RUN_PROVIDERS = ['claude', 'cursor', 'codex', 'opencode'];
+const AGENT_RUN_PROVIDERS = ['claude', 'cursor', 'codex', 'opencode', 'traex'];
 
 /**
  * Permission modes an Agent API caller may ask for, per provider. The first entry is what a request that names
@@ -59,6 +59,7 @@ type AgentRouterDependencies = {
   queryClaude: ProviderRunFunction;
   queryCursor: ProviderRunFunction;
   queryCodex: ProviderRunFunction;
+  queryTraex?: ProviderRunFunction;
   queryOpenCode: ProviderRunFunction;
   GithubClient: typeof import('@octokit/rest').Octokit;
 };
@@ -961,7 +962,7 @@ export function createAgentRouter(dependencies: AgentRouterDependencies): expres
     }
 
     if (requestedProvider !== null && !AGENT_RUN_PROVIDERS.includes(requestedProvider)) {
-      return res.status(400).json({ error: 'provider must be "claude", "cursor", "codex", or "opencode"' });
+      return res.status(400).json({ error: 'provider must be "claude", "cursor", "codex", "opencode", or "traex"' });
     }
 
     // Validate GitHub branch/PR creation requirements
@@ -1141,10 +1142,10 @@ export function createAgentRouter(dependencies: AgentRouterDependencies): expres
           model: model || cursorDefaultModel,
           skipPermissions: permissionMode === 'bypassPermissions'
         }, run.writer);
-      } else if (provider === 'codex') {
-        console.log('🤖 Starting Codex SDK session');
-
-        await queryCodex(message.trim(), {
+      } else if (provider === 'codex' || provider === 'traex') {
+        const runProvider = provider === 'traex' ? dependencies.queryTraex : queryCodex;
+        if (!runProvider) throw new Error('traeX runtime is unavailable.');
+        await runProvider(message.trim(), {
           projectPath: finalProjectPath,
           cwd: finalProjectPath,
           sessionId: appSessionId,

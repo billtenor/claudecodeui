@@ -95,6 +95,18 @@ Open `http://localhost:3001` — all your existing sessions are discovered autom
 
 Visit the **[documentation →](https://cloudcli.ai/docs)** for full configuration options, PM2, remote server setup and more.
 
+#### traeX
+
+Install `traex` on the host running CloudCLI and sign in there with `traex login`.
+Select **traeX** in a new chat. CloudCLI uses the CLI's login and model catalog
+and discovers its sessions under `~/.trae/cli/sessions`. Set
+`CLOUDCLI_TRAEX_PATH` if the executable is outside the server's `PATH`, or set
+`TRAE_HOME` if the CLI uses a custom state directory.
+
+Verified with traeX 0.220.0. Chat, resume, cancel, history, turn forks and
+message edits use the Codex-compatible protocol. The Account tab shows the
+host CLI's sign-in status. MCP servers are managed at user scope.
+
 #### Docker Sandboxes (Experimental)
 
 Run agents in isolated sandboxes with hypervisor-level isolation. Starts Claude Code by default. Requires the [`sbx` CLI](https://docs.docker.com/ai/sandboxes/get-started/).

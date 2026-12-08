@@ -180,7 +180,7 @@ async function readClearedContextSegment(
   // path — it would fall back to the session's current transcript and read
   // the wrong conversation. The path is missing only for a session cleared
   // before the indexer saw its file, and only until the indexer does.
-  const readsTranscriptFile = provider === 'claude' || provider === 'codex';
+  const readsTranscriptFile = provider === 'claude' || provider === 'codex' || provider === 'traex';
   const full = readsTranscriptFile && !segment.jsonlPath
     ? null
     : await sessionHistoryCache.getFullHistory({
@@ -239,7 +239,7 @@ async function readCurrentContextHistory(
   // re-parsing the whole file per request. Cursor and OpenCode read their
   // messages from elsewhere (store.db / shared SQLite), so that file's stat
   // says nothing about their history — they stay on the direct path.
-  const transcriptPath = provider === 'claude' || provider === 'codex'
+  const transcriptPath = provider === 'claude' || provider === 'codex' || provider === 'traex'
     ? session.jsonl_path
     : null;
   const fullHistory = await sessionHistoryCache.getFullHistory({

@@ -495,6 +495,28 @@ const addProviderModelEffortColumns = (db: Database): void => {
   addColumnToTableIfNotExists(db, 'provider_models', columnNames, 'effort_default', 'TEXT DEFAULT NULL');
 };
 
+/** Expands the existing CHECK constraint without dropping saved model rows. */
+const allowTraexProviderModels = (db: Database): void => {
+  const table = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'provider_models'")
+    .get() as { sql: string } | undefined;
+  if (!table || !/CHECK\s*\(provider IN [^)]+\)/i.test(table.sql) || table.sql.includes("'traex'")) {
+    return;
+  }
+
+  db.transaction(() => {
+    db.exec(`
+      ALTER TABLE provider_models RENAME TO provider_models_before_traex;
+      ${PROVIDER_MODELS_TABLE_SCHEMA_SQL}
+      INSERT INTO provider_models (
+        id, provider, model_id, model_name, sort_order, created_at, updated_at, effort_values, effort_default
+      )
+      SELECT id, provider, model_id, model_name, sort_order, created_at, updated_at, effort_values, effort_default
+      FROM provider_models_before_traex;
+      DROP TABLE provider_models_before_traex;
+    `);
+  })();
+};
+
 const ensureProjectsForSessionPaths = (db: Database): void => {
   if (!tableExists(db, 'sessions')) {
     return;
@@ -538,11 +560,12 @@ export const runMigrations = (db: Database) => {
     db.exec('CREATE INDEX IF NOT EXISTS idx_notification_channel_endpoints_user_channel ON notification_channel_endpoints(user_id, channel)');
     db.exec('CREATE INDEX IF NOT EXISTS idx_notification_channel_endpoints_enabled ON notification_channel_endpoints(enabled)');
     db.exec(PROVIDER_MODELS_TABLE_SCHEMA_SQL);
+    addProviderModelEffortColumns(db);
+    allowTraexProviderModels(db);
     db.exec(`
       CREATE INDEX IF NOT EXISTS idx_provider_models_provider_order
       ON provider_models(provider, sort_order, id)
     `);
-    addProviderModelEffortColumns(db);
     db.exec(USER_PREFERENCES_TABLE_SCHEMA_SQL);
     db.exec(SESSION_DRAFTS_TABLE_SCHEMA_SQL);
     db.exec(SUPERSEDED_PROVIDER_SESSIONS_TABLE_SCHEMA_SQL);

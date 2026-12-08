@@ -313,8 +313,18 @@ test('providerMcpService global adder writes to all providers and rejects unsupp
       workspacePath,
     });
 
-    assert.equal(globalResult.length, 4);
-    assert.ok(globalResult.every((entry) => entry.created === true));
+    assert.equal(globalResult.length, 5);
+    assert.ok(globalResult.filter((entry) => entry.provider !== 'traex').every((entry) => entry.created));
+    assert.equal(globalResult.find((entry) => entry.provider === 'traex')?.created, false);
+    const userResult = await providerMcpService.upsertProviderMcpServer('traex', {
+      name: 'traex-http',
+      scope: 'user',
+      transport: 'http',
+      url: 'http://127.0.0.1:4444/mcp',
+    });
+    assert.equal(userResult.provider, 'traex');
+    const traexConfig = TOML.parse(await fs.readFile(path.join(tempRoot, '.trae', 'traecli.toml'), 'utf8'));
+    assert.ok((traexConfig.mcp_servers as Record<string, unknown>)['traex-http']);
 
     const claudeProject = await readJson(path.join(workspacePath, '.mcp.json'));
     assert.ok((claudeProject.mcpServers as Record<string, unknown>)['global-http']);

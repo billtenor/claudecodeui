@@ -223,9 +223,14 @@ test('migrations add effort columns to an existing provider model table and keep
     assert.equal(legacy?.modelId, 'legacy-model');
     assert.equal(legacy?.effort, null);
 
+    getConnection().prepare('INSERT INTO provider_models (provider, model_id, model_name) VALUES (?, ?, ?)')
+      .run('traex', 'traex-model', 'traex Model');
+    assert.equal(providerModelsDb.listCustomProviderModels('traex')[0]?.modelId, 'traex-model');
+
     // Running the migrations again is a no-op.
     runMigrations(getConnection());
     assert.equal(providerModelsDb.listCustomProviderModels('codex')[0]?.effort, null);
+    assert.equal(providerModelsDb.listCustomProviderModels('traex')[0]?.modelId, 'traex-model');
   } finally {
     closeConnection();
     if (previousDatabasePath === undefined) {

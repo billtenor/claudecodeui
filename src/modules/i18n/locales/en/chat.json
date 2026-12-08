@@ -20,6 +20,7 @@
     "claude": "Claude",
     "cursor": "Cursor",
     "codex": "Codex",
+    "traex": "traeX",
     "opencode": "OpenCode"
   },
   "tools": {
@@ -245,6 +246,8 @@
       "claude": "Ready to use Claude with {{model}}. Start typing your message below.",
       "cursor": "Ready to use Cursor with {{model}}. Start typing your message below.",
       "codex": "Ready to use Codex with {{model}}. Start typing your message below.",
+      "traex": "Ready with traeX {{model}}",
+      "traexDefault": "Ready with traeX",
       "opencode": "Ready to use OpenCode with {{model}}. Start typing your message below.",
       "default": "Select a provider above to begin"
     },

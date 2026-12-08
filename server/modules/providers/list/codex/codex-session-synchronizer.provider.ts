@@ -10,6 +10,7 @@ import {
   normalizeSessionName,
   readFileTimestamps,
 } from '@/shared/utils.js';
+import type { CodexCompatibleProvider } from '@/shared/types.js';
 import type { IProviderSessionSynchronizer } from '@/shared/interfaces.js';
 
 type ParsedSession = {
@@ -22,16 +23,22 @@ type ParsedSession = {
  * Session indexer for Codex transcript artifacts.
  */
 export class CodexSessionSynchronizer implements IProviderSessionSynchronizer {
-  private readonly provider = 'codex' as const;
-  private readonly codexHome = path.join(os.homedir(), '.codex');
+  constructor(
+    private readonly provider: CodexCompatibleProvider = 'codex',
+    private readonly cliHome = path.join(os.homedir(), '.codex'),
+  ) {}
+
+  private get untitledSessionName(): string {
+    return this.provider === 'traex' ? 'Untitled traeX Session' : 'Untitled Codex Session';
+  }
 
   /**
    * Scans ~/.codex/sessions and upserts discovered sessions into DB.
    */
   async synchronize(since?: Date): Promise<number> {
-    const nameMap = await buildLookupMap(path.join(this.codexHome, 'session_index.jsonl'), 'id', 'thread_name');
+    const nameMap = await buildLookupMap(path.join(this.cliHome, 'session_index.jsonl'), 'id', 'thread_name');
     const files = await findFilesRecursivelyCreatedAfter(
-      path.join(this.codexHome, 'sessions'),
+      path.join(this.cliHome, 'sessions'),
       '.jsonl',
       since ?? null
     );
@@ -47,7 +54,7 @@ export class CodexSessionSynchronizer implements IProviderSessionSynchronizer {
         ?? sessionsDb.getSessionById(parsed.sessionId);
       if (existingSession) {
         // If session name is untitled and we now have a name, update it
-        if (existingSession.custom_name === 'Untitled Codex Session' && parsed.sessionName && parsed.sessionName !== 'Untitled Codex Session') {
+        if (existingSession.custom_name === this.untitledSessionName && parsed.sessionName && parsed.sessionName !== this.untitledSessionName) {
           sessionsDb.updateSessionCustomName(existingSession.session_id, parsed.sessionName);
         }
       }
@@ -76,7 +83,7 @@ export class CodexSessionSynchronizer implements IProviderSessionSynchronizer {
       return null;
     }
 
-    const nameMap = await buildLookupMap(path.join(this.codexHome, 'session_index.jsonl'), 'id', 'thread_name');
+    const nameMap = await buildLookupMap(path.join(this.cliHome, 'session_index.jsonl'), 'id', 'thread_name');
     const parsed = await this.processSessionFile(filePath, nameMap);
     if (!parsed) {
       return null;
@@ -136,10 +143,10 @@ export class CodexSessionSynchronizer implements IProviderSessionSynchronizer {
     const existingSession = sessionsDb.getSessionByProviderSessionId(parsed.sessionId)
       ?? sessionsDb.getSessionById(parsed.sessionId);
     const existingSessionName = existingSession?.custom_name;
-    if (existingSessionName && existingSessionName !== 'Untitled Codex Session') {
+    if (existingSessionName && existingSessionName !== this.untitledSessionName) {
       return {
         ...parsed,
-        sessionName: normalizeSessionName(existingSessionName, 'Untitled Codex Session'),
+        sessionName: normalizeSessionName(existingSessionName, this.untitledSessionName),
       };
     }
 
@@ -150,7 +157,7 @@ export class CodexSessionSynchronizer implements IProviderSessionSynchronizer {
 
     return {
       ...parsed,
-      sessionName: normalizeSessionName(sessionName, 'Untitled Codex Session'),
+      sessionName: normalizeSessionName(sessionName, this.untitledSessionName),
     };
   }
 

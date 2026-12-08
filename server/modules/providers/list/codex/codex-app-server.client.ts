@@ -77,6 +77,8 @@ export type CodexThreadFork = {
  * a crash taking every pending fork with it — for no measurable gain next to
  * the model turn that follows.
  */
+type AppServerCommandResolver = () => { command: string; args: string[]; env: NodeJS.ProcessEnv };
+
 async function withAppServer<T>(
   run: (helpers: {
     call: (method: string, params: unknown) => Promise<unknown>;
@@ -92,11 +94,12 @@ async function withAppServer<T>(
     onExit: (handler: (reason: string) => void) => () => void;
   }) => Promise<T>,
   signal?: AbortSignal,
+  resolveCommand: AppServerCommandResolver = codexAppServer.resolveCommand,
 ): Promise<T> {
   // Resolved through the exported object, not a module-local function, so
   // tests can replace `codexAppServer.resolveCommand` with a fake app-server
   // script the same way they already replace `forkThread`.
-  const launch = codexAppServer.resolveCommand();
+  const launch = resolveCommand();
   const child = spawn(launch.command, [...launch.args, 'app-server'], {
     env: launch.env,
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -297,7 +300,7 @@ export const codexAppServer = {
     threadId: string;
     lastTurnId?: string;
     cwd: string;
-  }): Promise<CodexThreadFork> {
+  }, resolveCommand?: AppServerCommandResolver): Promise<CodexThreadFork> {
     return withAppServer(async ({ call }) => {
       const result = await call('thread/fork', {
         threadId: input.threadId,
@@ -327,7 +330,7 @@ export const codexAppServer = {
       }
 
       return { threadId, path };
-    });
+    }, undefined, resolveCommand);
   },
 
   /**

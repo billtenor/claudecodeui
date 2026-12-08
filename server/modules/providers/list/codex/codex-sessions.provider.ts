@@ -10,6 +10,7 @@ import type { IProviderSessions } from '@/shared/interfaces.js';
 import { prepareTranscriptMessages } from '@/shared/message-unification.js';
 import type {
   AnyRecord,
+  CodexCompatibleProvider,
   FetchHistoryOptions,
   FetchHistoryResult,
   MemoryCitation,
@@ -26,7 +27,6 @@ import {
   truncateSubagentActivity,
 } from '@/shared/utils.js';
 
-const PROVIDER = 'codex';
 
 /**
  * How far up the `~/.codex/sessions/<year>/<month>/<day>` tree a subagent
@@ -135,9 +135,9 @@ function createCodexTurnTracker() {
  * once when a message is edited, while the reader runs on every history fetch,
  * and both share the one rule for what a live turn is.
  */
-async function readCodexLiveTurnIds(filePath: string): Promise<string[]> {
+async function readCodexLiveTurnIds(filePath: string, provider: CodexCompatibleProvider): Promise<string[]> {
   const turns = createCodexTurnTracker();
-  for await (const line of readCodexRolloutLines(filePath)) {
+  for await (const line of readCodexRolloutLines(filePath, provider)) {
     if (!line.trim()) {
       continue;
     }
@@ -157,9 +157,9 @@ async function readCodexLiveTurnIds(filePath: string): Promise<string[]> {
 }
 
 /** Resolve reference-backed history without requiring the source to remain indexed. */
-async function findCodexHistorySource(filePath: string, threadId: string): Promise<string | null> {
+async function findCodexHistorySource(filePath: string, threadId: string, provider: CodexCompatibleProvider): Promise<string | null> {
   const indexed = sessionsDb.getSessionByProviderSessionId(threadId);
-  if (indexed?.provider === PROVIDER && indexed.jsonl_path) {
+  if (indexed?.provider === provider && indexed.jsonl_path) {
     try {
       if ((await fsp.stat(indexed.jsonl_path)).isFile()) {
         return indexed.jsonl_path;
@@ -192,6 +192,7 @@ async function findCodexHistorySource(filePath: string, threadId: string): Promi
  */
 async function* readCodexRolloutLines(
   filePath: string,
+  provider: CodexCompatibleProvider,
   endByteOffset?: number,
   ancestors = new Set<string>(),
 ): AsyncGenerator<string> {
@@ -234,13 +235,13 @@ async function* readCodexRolloutLines(
               code: 'CODEX_HISTORY_SOURCE_INVALID', statusCode: 502,
             });
           }
-          const sourcePath = await findCodexHistorySource(canonicalPath, threadId);
+          const sourcePath = await findCodexHistorySource(canonicalPath, threadId, provider);
           if (!sourcePath) {
             throw new AppError('The source transcript referenced by this Codex fork is unavailable.', {
               code: 'CODEX_HISTORY_SOURCE_UNAVAILABLE', statusCode: 502,
             });
           }
-          yield* readCodexRolloutLines(sourcePath, offset, nextAncestors);
+          yield* readCodexRolloutLines(sourcePath, provider, offset, nextAncestors);
         }
       }
       yield line;
@@ -1282,7 +1283,7 @@ const CODEX_COLLABORATION_CONTROL_TOOLS = new Set([
  * Reads one Codex rollout file and produces the compact per-message records
  * `normalizeHistoryEntry` turns into `NormalizedMessage`s.
  */
-async function getCodexSessionMessages(sessionId: string): Promise<CodexHistoryResult> {
+async function getCodexSessionMessages(sessionId: string, provider: CodexCompatibleProvider): Promise<CodexHistoryResult> {
   const sessionFilePath = sessionsDb.getSessionById(sessionId)?.jsonl_path;
 
   if (!sessionFilePath) {
@@ -1333,7 +1334,7 @@ async function getCodexSessionMessages(sessionId: string): Promise<CodexHistoryR
     messages.push({ type: 'tool_result', timestamp, toolCallId: callId, output, isError });
   };
 
-  for await (const line of readCodexRolloutLines(sessionFilePath)) {
+  for await (const line of readCodexRolloutLines(sessionFilePath, provider)) {
     if (!line.trim()) {
       continue;
     }
@@ -1943,6 +1944,11 @@ async function attachCodexSubagentTranscripts(
 
 /** The provider registry uses this reader for session history and message edits. */
 export class CodexSessionsProvider implements IProviderSessions {
+  constructor(
+    private readonly provider: CodexCompatibleProvider = 'codex',
+    private readonly resolveCommand?: typeof codexAppServer.resolveCommand,
+  ) {}
+
   /**
    * Resolves the last turn to keep when the turn `anchorId` names is replaced.
    *
@@ -1961,7 +1967,7 @@ export class CodexSessionsProvider implements IProviderSessions {
       return { found: false, resumeThroughId: null };
     }
 
-    const liveTurnIds = await readCodexLiveTurnIds(jsonlPath);
+    const liveTurnIds = await readCodexLiveTurnIds(jsonlPath, this.provider);
     const anchorIndex = liveTurnIds.indexOf(anchorId);
     if (anchorIndex < 0) {
       return { found: false, resumeThroughId: null };
@@ -1998,7 +2004,7 @@ export class CodexSessionsProvider implements IProviderSessions {
     if (keepThroughId === null) {
       sessionsDb.markProviderSessionSuperseded({
         providerSessionId: supersededThreadId,
-        provider: PROVIDER,
+        provider: this.provider,
         sessionId,
         jsonlPath: session.jsonl_path ?? null,
       });
@@ -2010,11 +2016,11 @@ export class CodexSessionsProvider implements IProviderSessions {
       threadId: supersededThreadId,
       lastTurnId: keepThroughId,
       cwd: session.project_path ?? '',
-    });
+    }, this.resolveCommand);
 
     sessionsDb.markProviderSessionSuperseded({
       providerSessionId: supersededThreadId,
-      provider: PROVIDER,
+      provider: this.provider,
       sessionId,
       jsonlPath: session.jsonl_path ?? null,
     });
@@ -2040,7 +2046,7 @@ export class CodexSessionsProvider implements IProviderSessions {
         id: baseId,
         sessionId,
         timestamp: ts,
-        provider: PROVIDER,
+        provider: this.provider,
         kind: 'task_notification',
         summary: raw.content,
         status: 'info',
@@ -2056,7 +2062,7 @@ export class CodexSessionsProvider implements IProviderSessions {
         id: baseId,
         sessionId,
         timestamp: ts,
-        provider: PROVIDER,
+        provider: this.provider,
         kind: 'thinking',
         content: thinkingContent,
       })];
@@ -2081,7 +2087,7 @@ export class CodexSessionsProvider implements IProviderSessions {
         id: baseId,
         sessionId,
         timestamp: ts,
-        provider: PROVIDER,
+        provider: this.provider,
         kind: 'text',
         role: 'user',
         content: parsedFiles.text,
@@ -2110,7 +2116,7 @@ export class CodexSessionsProvider implements IProviderSessions {
         id: baseId,
         sessionId,
         timestamp: ts,
-        provider: PROVIDER,
+        provider: this.provider,
         kind: 'text',
         role: 'assistant',
         content,
@@ -2123,7 +2129,7 @@ export class CodexSessionsProvider implements IProviderSessions {
         id: baseId,
         sessionId,
         timestamp: ts,
-        provider: PROVIDER,
+        provider: this.provider,
         kind: 'tool_use',
         toolName: raw.toolName || 'Unknown',
         toolInput: raw.toolInput,
@@ -2139,7 +2145,7 @@ export class CodexSessionsProvider implements IProviderSessions {
         id: baseId,
         sessionId,
         timestamp: ts,
-        provider: PROVIDER,
+        provider: this.provider,
         kind: 'tool_result',
         toolId: raw.toolCallId || '',
         content: raw.output || '',
@@ -2183,7 +2189,7 @@ export class CodexSessionsProvider implements IProviderSessions {
               id: itemId,
               sessionId,
               timestamp: ts,
-              provider: PROVIDER,
+              provider: this.provider,
               kind: 'tool_use',
               toolName: 'ExitPlanMode',
               toolInput: { plan: proposedPlan },
@@ -2195,7 +2201,7 @@ export class CodexSessionsProvider implements IProviderSessions {
             id: itemId,
             sessionId,
             timestamp: ts,
-            provider: PROVIDER,
+            provider: this.provider,
             kind: 'text',
             role: 'assistant',
             content: text,
@@ -2207,7 +2213,7 @@ export class CodexSessionsProvider implements IProviderSessions {
             id: itemId,
             sessionId,
             timestamp: ts,
-            provider: PROVIDER,
+            provider: this.provider,
             kind: 'thinking',
             content: raw.message?.content || '',
           })];
@@ -2216,7 +2222,7 @@ export class CodexSessionsProvider implements IProviderSessions {
             id: itemId,
             sessionId,
             timestamp: ts,
-            provider: PROVIDER,
+            provider: this.provider,
             kind: 'tool_use',
             toolName: 'Bash',
             toolInput: { command: raw.command },
@@ -2235,7 +2241,7 @@ export class CodexSessionsProvider implements IProviderSessions {
             id: `${itemId}_result`,
             sessionId,
             timestamp: ts,
-            provider: PROVIDER,
+            provider: this.provider,
             kind: 'tool_result',
             toolId: itemId,
             content: partialOutput,
@@ -2249,7 +2255,7 @@ export class CodexSessionsProvider implements IProviderSessions {
             id: `${itemId}_${index}`,
             sessionId,
             timestamp: ts,
-            provider: PROVIDER,
+            provider: this.provider,
             kind: 'tool_use',
             toolName: change?.kind === 'add' ? 'Write' : 'Edit',
             toolInput: { file_path: change?.path, old_string: '', new_string: '' },
@@ -2263,7 +2269,7 @@ export class CodexSessionsProvider implements IProviderSessions {
             id: itemId,
             sessionId,
             timestamp: ts,
-            provider: PROVIDER,
+            provider: this.provider,
             kind: 'tool_use',
             toolName,
             toolInput: raw.arguments,
@@ -2277,7 +2283,7 @@ export class CodexSessionsProvider implements IProviderSessions {
             id: `${itemId}_result`,
             sessionId,
             timestamp: ts,
-            provider: PROVIDER,
+            provider: this.provider,
             kind: 'tool_result',
             toolId: itemId,
             content: raw.error
@@ -2291,7 +2297,7 @@ export class CodexSessionsProvider implements IProviderSessions {
             id: itemId,
             sessionId,
             timestamp: ts,
-            provider: PROVIDER,
+            provider: this.provider,
             kind: 'tool_use',
             toolName: 'WebSearch',
             toolInput: { query: raw.query },
@@ -2304,7 +2310,7 @@ export class CodexSessionsProvider implements IProviderSessions {
             id: itemId,
             sessionId,
             timestamp: ts,
-            provider: PROVIDER,
+            provider: this.provider,
             kind: 'tool_use',
             toolName: 'TodoWrite',
             toolInput: {
@@ -2320,7 +2326,7 @@ export class CodexSessionsProvider implements IProviderSessions {
             id: itemId,
             sessionId,
             timestamp: ts,
-            provider: PROVIDER,
+            provider: this.provider,
             kind: 'error',
             content: raw.message?.content || 'Unknown error',
           })];
@@ -2329,7 +2335,7 @@ export class CodexSessionsProvider implements IProviderSessions {
             id: itemId,
             sessionId,
             timestamp: ts,
-            provider: PROVIDER,
+            provider: this.provider,
             kind: 'tool_use',
             toolName: raw.itemType || 'Unknown',
             toolInput: raw.item || raw,
@@ -2343,7 +2349,7 @@ export class CodexSessionsProvider implements IProviderSessions {
         id: baseId,
         sessionId,
         timestamp: ts,
-        provider: PROVIDER,
+        provider: this.provider,
         kind: 'complete',
       })];
     }
@@ -2352,7 +2358,7 @@ export class CodexSessionsProvider implements IProviderSessions {
         id: baseId,
         sessionId,
         timestamp: ts,
-        provider: PROVIDER,
+        provider: this.provider,
         kind: 'error',
         content: raw.error?.message || 'Turn failed',
       })];
@@ -2373,7 +2379,7 @@ export class CodexSessionsProvider implements IProviderSessions {
 
     let result: CodexHistoryResult;
     try {
-      result = await getCodexSessionMessages(sessionId);
+      result = await getCodexSessionMessages(sessionId, this.provider);
     } catch (error) {
       // A broken inherited snapshot must not masquerade as an empty thread.
       if (error instanceof AppError && error.code.startsWith('CODEX_HISTORY_SOURCE_')) {

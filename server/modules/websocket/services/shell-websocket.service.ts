@@ -5,7 +5,7 @@ import path from 'node:path';
 import pty, { type IPty } from 'node-pty';
 import { WebSocket, type RawData } from 'ws';
 
-import { resolveCodexCommandLine } from '@/modules/providers/index.js';
+import { traexCommand, resolveCodexCommandLine } from '@/modules/providers/index.js';
 import { parseIncomingJsonObject, stripAnsiSequences } from '@/shared/utils.js';
 
 type ShellIncomingMessage = {
@@ -211,6 +211,11 @@ type ShellLaunch = {
   claudeFollowsAppTheme: boolean;
 };
 
+function getTraexShellProgram(): string {
+  const command = quoteShellArgument(traexCommand());
+  return os.platform() === 'win32' ? `& ${command}` : command;
+}
+
 /**
  * Resolves provider command line for plain shell and agent-backed shell modes.
  */
@@ -231,7 +236,7 @@ function buildShellCommand(
   const otherProgram = (command: string): ShellLaunch => ({ command, claudeFollowsAppTheme: false });
 
   if (isPlainShell) {
-    return otherProgram(initialCommand);
+    return otherProgram(initialCommand === 'traex login' ? `${getTraexShellProgram()} login` : initialCommand);
   }
 
   if (provider === 'cursor') {
@@ -258,6 +263,11 @@ function buildShellCommand(
       return otherProgram(`${codex} resume "${resumeSessionId}" || ${codex}`);
     }
     return otherProgram(codex);
+  }
+
+  if (provider === 'traex') {
+    const program = getTraexShellProgram();
+    return otherProgram(resumeSessionId ? `${program} resume ${quoteShellArgument(resumeSessionId)}` : program);
   }
 
   if (provider === 'opencode') {
@@ -847,6 +857,8 @@ export function handleShellConnection(
               ? 'Cursor'
               : provider === 'codex'
                 ? 'Codex'
+                : provider === 'traex'
+                  ? 'traeX'
                 : provider === 'opencode'
                     ? 'OpenCode'
                   : 'Claude';

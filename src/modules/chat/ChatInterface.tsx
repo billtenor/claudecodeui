@@ -495,7 +495,9 @@ function ChatInterface({
         ? t('messageTypes.codex')
         : provider === 'opencode'
             ? t('messageTypes.opencode', { defaultValue: 'OpenCode' })
-          : t('messageTypes.claude');
+          : provider === 'traex'
+            ? t('messageTypes.traex', { defaultValue: 'traeX' })
+            : t('messageTypes.claude');
 
   if (!selectedProject) {
     return (

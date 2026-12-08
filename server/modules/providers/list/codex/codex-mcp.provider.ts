@@ -5,7 +5,7 @@ import path from 'node:path';
 import TOML from '@iarna/toml';
 
 import { McpProvider } from '@/modules/providers/shared/mcp/mcp.provider.js';
-import type { McpScope, ProviderMcpServer, UpsertProviderMcpServerInput } from '@/shared/types.js';
+import type { CodexCompatibleProvider, McpScope, ProviderMcpServer, UpsertProviderMcpServerInput } from '@/shared/types.js';
 import {
   AppError,
   readObjectRecord,
@@ -35,13 +35,16 @@ const writeTomlConfig = async (filePath: string, data: Record<string, unknown>):
 };
 
 export class CodexMcpProvider extends McpProvider {
-  constructor() {
-    super('codex', ['user', 'project'], ['stdio', 'http']);
+  constructor(
+    private readonly providerId: CodexCompatibleProvider = 'codex',
+    private readonly userConfigPath = () => path.join(os.homedir(), '.codex', 'config.toml'),
+  ) {
+    super(providerId, providerId === 'traex' ? ['user'] : ['user', 'project'], ['stdio', 'http']);
   }
 
   protected async readScopedServers(scope: McpScope, workspacePath: string): Promise<Record<string, unknown>> {
     const filePath = scope === 'user'
-      ? path.join(os.homedir(), '.codex', 'config.toml')
+      ? this.userConfigPath()
       : path.join(workspacePath, '.codex', 'config.toml');
     const config = await readTomlConfig(filePath);
     return readObjectRecord(config.mcp_servers) ?? {};
@@ -53,7 +56,7 @@ export class CodexMcpProvider extends McpProvider {
     servers: Record<string, unknown>,
   ): Promise<void> {
     const filePath = scope === 'user'
-      ? path.join(os.homedir(), '.codex', 'config.toml')
+      ? this.userConfigPath()
       : path.join(workspacePath, '.codex', 'config.toml');
     const config = await readTomlConfig(filePath);
     config.mcp_servers = servers;
@@ -105,7 +108,7 @@ export class CodexMcpProvider extends McpProvider {
     const config = rawConfig as Record<string, unknown>;
     if (typeof config.command === 'string') {
       return {
-        provider: 'codex',
+        provider: this.providerId,
         name,
         scope,
         transport: 'stdio',
@@ -119,7 +122,7 @@ export class CodexMcpProvider extends McpProvider {
 
     if (typeof config.url === 'string') {
       return {
-        provider: 'codex',
+        provider: this.providerId,
         name,
         scope,
         transport: 'http',

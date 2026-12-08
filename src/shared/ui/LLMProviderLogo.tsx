@@ -1,3 +1,5 @@
+import { SquareTerminal } from 'lucide-react';
+
 import type { LLMProvider } from '@/shared/types';
 import ClaudeLogo from '@/shared/ui/ClaudeLogo';
 import CodexLogo from '@/shared/ui/CodexLogo';
@@ -24,6 +26,10 @@ export function LLMProviderLogo({
 
   if (provider === 'opencode') {
     return <OpenCodeLogo className={className} />;
+  }
+
+  if (provider === 'traex') {
+    return <SquareTerminal aria-hidden className={className} />;
   }
 
   return <ClaudeLogo className={className} />;

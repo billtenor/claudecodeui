@@ -25,7 +25,7 @@ import { notifyRunFailed, notifyRunStopped } from '@/modules/notifications/index
 import type { AnyRecord, ProviderRuntimeContext, ProviderRuntimeWriter } from '@/shared/index.js';
 // Not re-exported through the `@/shared/index.js` barrel yet (same seam the
 // Claude side-question provider already uses), so imported directly.
-import type { SideQuestionOutcome, SideQuestionRequest, SideQuestionSink } from '@/shared/types.js';
+import type { CodexCompatibleProvider, SideQuestionOutcome, SideQuestionRequest, SideQuestionSink } from '@/shared/types.js';
 
 import { codexAppServer } from './codex-app-server.client.js';
 import { createCodexProcessEnv, resolveCodexCli } from './codex-cli.js';
@@ -267,6 +267,8 @@ async function queryCodex(
   options: AnyRecord = {},
   ws: ProviderRuntimeWriter,
   context: ProviderRuntimeContext,
+  provider: CodexCompatibleProvider,
+  createClient: () => Codex,
 ) {
   const {
     sessionId,
@@ -306,7 +308,7 @@ async function queryCodex(
   const notifyCodexRunAborted = () => {
     notifyRunStopped({
       userId: ws?.userId || null,
-      provider: 'codex',
+      provider,
       sessionId: sessionId || capturedSessionId || null,
       sessionName: sessionSummary,
       stopReason: 'aborted'
@@ -323,14 +325,10 @@ async function queryCodex(
   // Session-map key: the app session id when the caller supplied one, else
   // the provider-native thread id once captured (legacy/direct API callers).
   const sessionKey = () => sessionId || capturedSessionId || null;
+  const activeKey = (id: string) => provider === 'codex' ? id : `${provider}:${id}`;
 
   try {
-    // The SDK finds the bundled CLI by itself; the user's own Codex is handed
-    // over with the PATH helpers the SDK would otherwise add for the bundle.
-    const cli = resolveCodexCli();
-    codex = cli?.source === 'user'
-      ? new Codex({ codexPathOverride: cli.executablePath, env: createCodexProcessEnv(cli) })
-      : new Codex();
+    codex = createClient();
 
     const threadOptions: ThreadOptions = {
       workingDirectory,
@@ -351,7 +349,7 @@ async function queryCodex(
       if (!id) {
         return;
       }
-      activeCodexSessions.set(id, {
+      activeCodexSessions.set(activeKey(id), {
         thread,
         codex,
         status: 'running',
@@ -392,7 +390,7 @@ async function queryCodex(
 
           if (!providerSessionId && !sessionCreatedSent) {
             sessionCreatedSent = true;
-            sendMessage(ws, createNormalizedMessage({ kind: 'session_created', newSessionId: capturedSessionId, sessionId: capturedSessionId, provider: 'codex' }));
+            sendMessage(ws, createNormalizedMessage({ kind: 'session_created', newSessionId: capturedSessionId, sessionId: capturedSessionId, provider }));
           }
         }
       }
@@ -402,7 +400,7 @@ async function queryCodex(
         break;
       }
       if (sessionKey()) {
-        const session = activeCodexSessions.get(sessionKey() || '');
+        const session = activeCodexSessions.get(activeKey(sessionKey() || ''));
         if (session?.status === 'aborted') {
           break;
         }
@@ -438,7 +436,7 @@ async function queryCodex(
         // Notifications are app-facing, so they carry the app session id.
         notifyRunFailed({
           userId: ws?.userId || null,
-          provider: 'codex',
+          provider,
           sessionId: sessionId || capturedSessionId || null,
           sessionName: sessionSummary,
           error: terminalFailure
@@ -449,18 +447,18 @@ async function queryCodex(
       if (event.type === 'turn.completed') {
         const tokenBudget = extractCodexTokenBudget(event);
         if (tokenBudget) {
-          sendMessage(ws, createNormalizedMessage({ kind: 'status', text: 'token_budget', tokenBudget, sessionId: capturedSessionId || sessionId || null, provider: 'codex' }));
+          sendMessage(ws, createNormalizedMessage({ kind: 'status', text: 'token_budget', tokenBudget, sessionId: capturedSessionId || sessionId || null, provider }));
         }
       }
     }
 
     // Send the terminal completion event — skipped for aborted runs, whose
     // terminal `complete` (aborted: true) was already sent by abort-session.
-    const runSession = activeCodexSessions.get(sessionKey() || '');
+    const runSession = activeCodexSessions.get(activeKey(sessionKey() || ''));
     const runAborted = runSession?.status === 'aborted' || abortController.signal.aborted;
     if (!runAborted) {
       sendMessage(ws, createCompleteMessage({
-        provider: 'codex',
+        provider,
         sessionId: capturedSessionId || sessionId || null,
         actualSessionId: capturedSessionId || thread.id || sessionId || null,
         exitCode: terminalFailure ? 1 : 0,
@@ -468,7 +466,7 @@ async function queryCodex(
       if (!terminalFailure) {
         notifyRunStopped({
           userId: ws?.userId || null,
-          provider: 'codex',
+          provider,
           sessionId: sessionId || capturedSessionId || null,
           sessionName: sessionSummary,
           stopReason: 'completed'
@@ -479,7 +477,7 @@ async function queryCodex(
     }
 
   } catch (error) {
-    const session = activeCodexSessions.get(sessionKey() || '');
+    const session = activeCodexSessions.get(activeKey(sessionKey() || ''));
     const runError = error instanceof Error ? error : new Error(String(error));
     const wasAborted =
       session?.status === 'aborted' ||
@@ -493,20 +491,22 @@ async function queryCodex(
         // Check if Codex SDK is available for a clearer error message
         const installed = await context.isProviderInstalled();
         const errorContent = !installed
-          ? 'Codex CLI is not configured. Please set up authentication first.'
+          ? (provider === 'traex'
+            ? 'traeX CLI is not installed on the server.'
+            : 'Codex CLI is not configured. Please set up authentication first.')
           : runError.message;
 
-        sendMessage(ws, createNormalizedMessage({ kind: 'error', content: errorContent, sessionId: capturedSessionId || sessionId || null, provider: 'codex' }));
+        sendMessage(ws, createNormalizedMessage({ kind: 'error', content: errorContent, sessionId: capturedSessionId || sessionId || null, provider }));
       }
       sendMessage(ws, createCompleteMessage({
-        provider: 'codex',
+        provider,
         sessionId: capturedSessionId || sessionId || null,
         exitCode: 1,
       }));
       if (!terminalFailure) {
         notifyRunFailed({
           userId: ws?.userId || null,
-          provider: 'codex',
+          provider,
           sessionId: sessionId || capturedSessionId || null,
           sessionName: sessionSummary,
           error
@@ -522,7 +522,7 @@ async function queryCodex(
   } finally {
     // Update session status
     if (sessionKey()) {
-      const session = activeCodexSessions.get(sessionKey() || '');
+      const session = activeCodexSessions.get(activeKey(sessionKey() || ''));
       if (session) {
         session.status = session.status === 'aborted' ? 'aborted' : 'completed';
       }
@@ -588,9 +588,23 @@ async function askCodexSideQuestion(
   }
 }
 
+/** Both provider adapters share SDK turns and cancellation, with independent active IDs. */
+export function createCodexCompatibleRuntime(provider: CodexCompatibleProvider, createClient: () => Codex) {
+  return {
+    run: (command: string, options: AnyRecord, writer: ProviderRuntimeWriter, context: ProviderRuntimeContext) =>
+      queryCodex(command, options, writer, context, provider, createClient),
+    abort: (sessionId: string) => abortCodexSession(provider === 'codex' ? sessionId : `${provider}:${sessionId}`),
+  };
+}
+
 /** Used by the providers module's CodexProvider to run and abort SDK turns. */
 export const codexRuntime = {
-  run: queryCodex,
+  run: createCodexCompatibleRuntime('codex', () => {
+    const cli = resolveCodexCli();
+    return cli?.source === 'user'
+      ? new Codex({ codexPathOverride: cli.executablePath, env: createCodexProcessEnv(cli) })
+      : new Codex();
+  }).run,
   abort: abortCodexSession,
   askSideQuestion: askCodexSideQuestion,
 };

@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import { closeConnection, initializeDatabase, sessionsDb } from '@/modules/database/index.js';
+import { CodexSessionSynchronizer } from '@/modules/providers/list/codex/codex-session-synchronizer.provider.js';
 import { CodexSessionsProvider } from '@/modules/providers/list/codex/codex-sessions.provider.js';
 
 type Row = Record<string, unknown>;
@@ -137,5 +138,31 @@ test('missing and invalid inherited history fail visibly instead of returning an
     const cyclic = await rollout(root, 'cycle', [], { history_base: { thread_id: 'cycle', end_byte_offset: 1 } });
     assert.ok(cyclic);
     await assert.rejects(provider.fetchHistory('cycle'), { code: 'CODEX_HISTORY_SOURCE_INVALID' });
+  });
+});
+
+test('traex indexes Codex-compatible rollouts and returns history under its own provider', async () => {
+  await withRollouts(async (root) => {
+    const traexHome = path.join(root, 'traex-cli');
+    const directory = path.join(traexHome, 'sessions', '2026', '10', '08');
+    await mkdir(directory, { recursive: true });
+    const file = path.join(directory, 'rollout-traex-thread.jsonl');
+    await writeFile(file, encode([
+      { type: 'session_meta', payload: { id: 'traex-thread', cwd: root } },
+      ...turn('traex-turn', 'traex prompt'),
+    ]));
+
+    const synchronizer = new CodexSessionSynchronizer('traex', traexHome);
+    assert.equal(await synchronizer.synchronize(), 1);
+    const session = sessionsDb.getSessionByProviderSessionId('traex-thread');
+    assert.equal(session?.provider, 'traex');
+    assert.equal(session?.jsonl_path, file);
+
+    const history = await new CodexSessionsProvider('traex').fetchHistory('traex-thread');
+    assert.deepEqual(history.messages.map(({ provider, content }) => [provider, content]), [
+      ['traex', 'traex prompt'],
+      ['traex', 'answer: traex prompt'],
+    ]);
+    assert.equal(history.messages[0].transcriptAnchorId, 'traex-turn');
   });
 });

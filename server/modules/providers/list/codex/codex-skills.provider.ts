@@ -2,15 +2,18 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { SkillsProvider } from '@/modules/providers/shared/skills/skills.provider.js';
-import type { ProviderSkillSource } from '@/shared/types.js';
+import type { CodexCompatibleProvider, ProviderSkillSource } from '@/shared/types.js';
 import {
   addUniqueProviderSkillSource,
   findTopmostGitRoot,
 } from '@/shared/utils.js';
 
 export class CodexSkillsProvider extends SkillsProvider {
-  constructor() {
-    super('codex');
+  constructor(
+    private readonly providerId: CodexCompatibleProvider = 'codex',
+    private readonly cliConfigDir = () => path.join(os.homedir(), '.codex'),
+  ) {
+    super(providerId);
   }
 
   protected async getSkillSources(workspacePath: string): Promise<ProviderSkillSource[]> {
@@ -46,17 +49,17 @@ export class CodexSkillsProvider extends SkillsProvider {
     });
     addUniqueProviderSkillSource(sources, seenRootDirs, {
       scope: 'user',
-      rootDir: path.join(os.homedir(), '.codex', 'skills'),
+      rootDir: path.join(this.cliConfigDir(), 'skills'),
       commandPrefix: '$',
     });
     addUniqueProviderSkillSource(sources, seenRootDirs, {
       scope: 'admin',
-      rootDir: path.join('/etc', 'codex', 'skills'),
+      rootDir: path.join('/etc', this.providerId === 'traex' ? 'trae' : 'codex', 'skills'),
       commandPrefix: '$',
     });
     addUniqueProviderSkillSource(sources, seenRootDirs, {
       scope: 'system',
-      rootDir: path.join(os.homedir(), '.codex', 'skills', '.system'),
+      rootDir: path.join(this.cliConfigDir(), 'skills', '.system'),
       commandPrefix: '$',
     });
 

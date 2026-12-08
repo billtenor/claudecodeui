@@ -17,6 +17,7 @@ export { reapOrphanedOpenCodeServers } from './list/opencode/opencode-runtime.pr
 
 // resolveCodexCommandLine: used by the websocket module's Shell tab to start
 // the same Codex install that chats run.
+export { traexCommand } from '@/modules/providers/list/traex/traex-cli.js';
 export { resolveCodexCommandLine } from './list/codex/codex-cli.js';
 
 export { initializeSessionsWatcher } from './services/sessions-watcher.service.js';

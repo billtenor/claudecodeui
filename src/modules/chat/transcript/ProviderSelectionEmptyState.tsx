@@ -31,6 +31,7 @@ const PROVIDER_META: { id: LLMProvider; name: string }[] = [
   { id: "codex", name: "OpenAI" },
   { id: "cursor", name: "Cursor" },
   { id: "opencode", name: "OpenCode" },
+  { id: "traex", name: "traeX" },
 ];
 
 const MOD_KEY =
@@ -78,6 +79,7 @@ function getProviderDisplayName(p: LLMProvider) {
   if (p === "cursor") return "Cursor";
   if (p === "codex") return "Codex";
   if (p === "opencode") return "OpenCode";
+  if (p === "traex") return "traeX";
   return "Claude";
 }
 
@@ -325,6 +327,12 @@ export default function ProviderSelectionEmptyState({
                 codex: t("providerSelection.readyPrompt.codex", {
                   model: providerModels.codex,
                 }),
+                traex: providerModels.traex
+                  ? t("providerSelection.readyPrompt.traex", {
+                      model: providerModels.traex,
+                      defaultValue: "Ready with traeX {{model}}",
+                    })
+                  : t("providerSelection.readyPrompt.traexDefault", { defaultValue: "Ready with traeX" }),
                 opencode: t("providerSelection.readyPrompt.opencode", {
                   model: providerModels.opencode,
                   defaultValue: "Ready with OpenCode {{model}}",
