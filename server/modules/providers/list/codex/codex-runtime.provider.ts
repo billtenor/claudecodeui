@@ -245,12 +245,14 @@ function mapPermissionModeToCodexOptions(permissionMode: string): Pick<ThreadOpt
         sandboxMode: 'danger-full-access',
         approvalPolicy: 'never'
       };
+    case 'auto':
     case 'default':
     default:
       return {
         sandboxMode: 'workspace-write',
         // Current Codex CLI versions reject the retired `untrusted` policy.
-        // Keep sandboxing enabled; exec cannot grant interactive approval requests.
+        // The CLI's reviewer can handle auto mode. The SDK does not collect
+        // manual approval responses from CloudCLI.
         approvalPolicy: 'on-request'
       };
   }
@@ -599,11 +601,12 @@ export function createCodexCompatibleRuntime(provider: CodexCompatibleProvider, 
 
 /** Used by the providers module's CodexProvider to run and abort SDK turns. */
 export const codexRuntime = {
-  run: createCodexCompatibleRuntime('codex', () => {
+  run: createCodexCompatibleRuntime('codex', (permissionMode) => {
     const cli = resolveCodexCli();
+    const config = permissionMode === 'auto' ? { approvals_reviewer: 'auto_review' } : undefined;
     return cli?.source === 'user'
-      ? new Codex({ codexPathOverride: cli.executablePath, env: createCodexProcessEnv(cli) })
-      : new Codex();
+      ? new Codex({ codexPathOverride: cli.executablePath, env: createCodexProcessEnv(cli), config })
+      : new Codex({ config });
   }).run,
   abort: abortCodexSession,
   askSideQuestion: askCodexSideQuestion,

@@ -102,14 +102,19 @@ function ComposerPermissionMenu({
   const [isOpen, setIsOpen] = useState(false);
   const close = useCallback(() => setIsOpen(false), []);
   const { triggerRef, menuRef, anchor, updateAnchor } = useComposerMenuAnchor(isOpen, close, 22 * 16);
-  const modeLabel = (mode: PermissionMode) =>
-    provider === 'traex' && mode === 'auto'
-      ? t('traex.autoApproval', { defaultValue: 'Auto Approval' })
-      : t(`codex.modes.${mode}`, { defaultValue: getAppearance(mode).label || mode });
+  const modeLabel = (mode: PermissionMode) => {
+    if (mode === 'auto' && provider === 'traex') {
+      return t('traex.autoApproval', { defaultValue: 'Auto Approval' });
+    }
+    if (mode === 'auto' && provider === 'codex') {
+      return t('codex.approveForMe', { defaultValue: 'Approve for me' });
+    }
+    return t(`codex.modes.${mode}`, { defaultValue: getAppearance(mode).label || mode });
+  };
   const modeDescription = (mode: PermissionMode) => {
     const description = t(`codex.descriptions.${mode}`, { defaultValue: '' });
-    return provider === 'traex'
-      ? t(`traex.permissionDescriptions.${mode}`, { defaultValue: description })
+    return provider === 'traex' || provider === 'codex'
+      ? t(`${provider}.permissionDescriptions.${mode}`, { defaultValue: description })
       : description;
   };
   const activeModeLabel = modeLabel(permissionMode);

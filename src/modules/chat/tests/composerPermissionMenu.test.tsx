@@ -265,21 +265,26 @@ test('the menu ends by saying Tab in the message box switches modes', () => {
   assert.equal(getByRole('menu').lastElementChild?.textContent, 'Press Tab in the message box to switch modes');
 });
 
-test('traex exposes native auto approval separately from sandbox-only execution', () => {
-  const onSelect = vi.fn();
-  const { getByRole } = render(
-    <ComposerPermissionMenu
-      provider="traex"
-      providerLabel="traeX"
-      permissionMode="default"
-      permissionModes={['default', 'auto', 'acceptEdits', 'bypassPermissions']}
-      onSelectPermissionMode={onSelect}
-    />,
-  );
-  fireEvent.click(getByRole('button', { name: /^Default Mode/ }));
-  const auto = getByRole('menuitemradio', { name: /Auto Approval/ });
-  assert.match(auto.textContent ?? '', /The traeX reviewer approves or denies eligible requests/);
-  assert.match(getByRole('menuitemradio', { name: /Accept Edits/ }).textContent ?? '', /require approval are denied/);
-  fireEvent.click(auto);
-  assert.deepEqual(onSelect.mock.calls, [['auto']]);
-});
+for (const [provider, label, autoLabel] of [
+  ['traex', 'traeX', 'Auto Approval'],
+  ['codex', 'Codex', 'Approve for me'],
+] as const) {
+  test(`${provider} exposes native auto approval separately from sandbox-only execution`, () => {
+    const onSelect = vi.fn();
+    const { getByRole } = render(
+      <ComposerPermissionMenu
+        provider={provider}
+        providerLabel={label}
+        permissionMode="default"
+        permissionModes={['default', 'auto', 'acceptEdits', 'bypassPermissions']}
+        onSelectPermissionMode={onSelect}
+      />,
+    );
+    fireEvent.click(getByRole('button', { name: /^Default Mode/ }));
+    const auto = getByRole('menuitemradio', { name: new RegExp(autoLabel) });
+    assert.ok(auto.textContent?.includes(`The ${label} reviewer approves or denies eligible requests`));
+    assert.match(getByRole('menuitemradio', { name: /Accept Edits/ }).textContent ?? '', /require approval are denied/);
+    fireEvent.click(auto);
+    assert.deepEqual(onSelect.mock.calls, [['auto']]);
+  });
+}
